@@ -1,0 +1,11 @@
+{
+  "name": "campusevent",
+  "private": true,
+  "scripts": {
+    "build": "npx @tailwindcss/cli -i frontend/assets/css/tailwind.css -o frontend/assets/css/app.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

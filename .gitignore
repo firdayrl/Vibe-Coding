@@ -1,0 +1,44 @@
+# Environment files and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.key
+*.pem
+*.pfx
+secrets.json
+credentials.json
+
+# PHP and JavaScript dependencies
+vendor/
+**/vendor/
+node_modules/
+**/node_modules/
+
+# Build and runtime cache
+bootstrap/cache/
+storage/framework/cache/
+storage/framework/sessions/
+storage/framework/testing/
+storage/framework/views/
+storage/logs/
+logs/
+cache/
+.cache/
+
+# Logs
+*.log
+*.log.*
+
+# Temporary and OS-generated files
+tmp/
+temp/
+*.tmp
+*.temp
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+

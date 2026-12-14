@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --color-campus-50: #f1ecff;
+    --color-campus-100: #b9a4f5;
+    --color-campus-500: #6638c8;
+    --color-campus-600: #6638c8;
+    --color-campus-700: #452080;
+    --color-campus-900: #25134d;
+    --color-coral-500: #ff895c;
+    --color-coral-600: #f4774c;
+    --color-violet-100: #f1ecff;
+    --color-violet-200: #b9a4f5;
+    --color-violet-300: #b9a4f5;
+    --color-violet-400: #6638c8;
+    --color-violet-950: #25134d;
+    --color-slate-50: #faf8ff;
+    --color-slate-100: #f1ecff;
+    --color-slate-200: #e9e1f8;
+}
+
+@layer base {
+    body {
+        @apply min-h-screen text-campus-900 antialiased;
+        background-color: #faf8ff;
+        background-image:
+            radial-gradient(ellipse at 12% 0%, rgb(185 164 245 / 10%), transparent 34rem),
+            radial-gradient(ellipse at 100% 24rem, rgb(255 137 92 / 5%), transparent 30rem);
+    }
+
+    button, a, input, textarea, select {
+        @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-campus-600 focus-visible:ring-offset-2;
+    }
+
+    ::selection {
+        background: #b9a4f5;
+        color: #25134d;
+    }
+
+    summary::-webkit-details-marker {
+        display: none;
+    }
+}
+
+@layer components {
+    .shell {
+        @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+    }
+
+    .card {
+        @apply rounded-2xl border bg-white;
+        border-color: #e9e1f8;
+        box-shadow: 0 12px 30px rgb(37 19 77 / 6%);
+    }
+
+    .btn-primary {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-campus-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-campus-700 disabled:cursor-not-allowed disabled:opacity-60;
+        box-shadow: 0 8px 18px rgb(102 56 200 / 18%);
+    }
+
+    .btn-coral {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-coral-500 px-5 py-3 text-sm font-black text-campus-900 shadow-sm transition hover:bg-coral-600 disabled:cursor-not-allowed disabled:opacity-60;
+        box-shadow: 0 10px 24px rgb(255 137 92 / 25%);
+    }
+
+    .btn-secondary {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border bg-white px-4 py-2.5 text-sm font-bold text-campus-900 transition hover:border-campus-500 hover:bg-campus-50 hover:text-campus-700;
+        border-color: #ded3f4;
+    }
+
+    .field {
+        @apply mt-1.5 block min-h-11 w-full rounded-xl border bg-white px-3.5 py-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-campus-500;
+        border-color: #ded3f4;
+        box-shadow: 0 2px 6px rgb(37 19 77 / 3%);
+    }
+
+    .label {
+        @apply block text-sm font-bold text-campus-900;
+    }
+
+    .badge {
+        @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold;
+    }
+
+    .alert {
+        @apply rounded-xl border px-4 py-3 text-sm font-semibold;
+    }
+
+    .section-kicker {
+        @apply text-xs font-black uppercase tracking-[0.18em] text-campus-600;
+    }
+}

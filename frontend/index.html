@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Katalog event kampus CampusEvent."
+    />
+    <title>CampusEvent — Katalog Event</title>
+    <link rel="stylesheet" href="./assets/css/app.css" />
+  </head>
+  <body>
+    <header class="border-b border-slate-200 bg-white">
+      <nav class="shell flex min-h-18 items-center justify-between gap-4 py-3" aria-label="Navigasi utama">
+        <a class="flex items-center gap-3 text-campus-navy" href="./index.html" aria-label="CampusEvent, kembali ke katalog">
+          <span class="grid size-11 place-items-center rounded-xl bg-campus-blue text-white shadow-lg shadow-blue-200" aria-hidden="true">
+            CE
+          </span>
+          <span>
+            <span class="block text-lg font-extrabold leading-tight">CampusEvent</span>
+            <span class="block text-xs font-medium text-slate-500">Portal Event Kampus</span>
+          </span>
+        </a>
+
+        <div class="hidden items-center gap-2 sm:flex">
+          <span class="rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">
+            Data Dummy
+          </span>
+          <a class="rounded-lg px-3 py-2 text-sm font-bold text-campus-blue" href="#event-grid">
+            Katalog
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section class="relative overflow-hidden border-b border-blue-100 bg-campus-sky">
+        <div class="absolute -right-24 -top-32 size-80 rounded-full bg-white/60"></div>
+        <div class="absolute -bottom-40 left-1/3 size-72 rounded-full bg-blue-200/50"></div>
+        <div class="shell relative py-12 sm:py-16 lg:py-20">
+          <div class="max-w-3xl">
+            <span class="mb-5 inline-flex items-center rounded-full bg-white px-4 py-2 text-xs font-bold text-campus-blue shadow-sm">
+              Katalog Event Kampus
+            </span>
+            <h1 class="text-4xl font-black tracking-tight text-campus-navy sm:text-5xl lg:text-6xl">
+              Temukan kegiatan yang tepat untukmu.
+            </h1>
+            <p class="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">
+              Jelajahi seminar, kompetisi, workshop, olahraga, budaya, dan kegiatan kampus lainnya dalam satu katalog.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="shell py-8 sm:py-10" aria-labelledby="catalog-heading">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card sm:p-5">
+          <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+            <div class="relative">
+              <label class="sr-only" for="event-search">Cari event</label>
+              <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true">⌕</span>
+              <input
+                id="event-search"
+                class="search-input"
+                type="search"
+                autocomplete="off"
+                placeholder="Cari nama event, kategori, atau lokasi..."
+              />
+            </div>
+
+            <div id="event-filters" class="flex gap-2 overflow-x-auto pb-1 lg:max-w-none" aria-label="Filter kategori event">
+              <button class="filter-button shrink-0" type="button" data-category="Semua" aria-pressed="true">Semua</button>
+              <button class="filter-button shrink-0" type="button" data-category="Seminar" aria-pressed="false">Seminar</button>
+              <button class="filter-button shrink-0" type="button" data-category="Workshop" aria-pressed="false">Workshop</button>
+              <button class="filter-button shrink-0" type="button" data-category="Kompetisi" aria-pressed="false">Kompetisi</button>
+              <button class="filter-button shrink-0" type="button" data-category="Budaya" aria-pressed="false">Budaya</button>
+              <button class="filter-button shrink-0" type="button" data-category="Olahraga" aria-pressed="false">Olahraga</button>
+              <button class="filter-button shrink-0" type="button" data-category="Bazar" aria-pressed="false">Bazar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-8 flex items-end justify-between gap-4">
+          <div>
+            <p class="mb-1 text-xs font-bold uppercase tracking-[0.18em] text-campus-blue">Katalog publik</p>
+            <h2 id="catalog-heading" class="text-2xl font-black text-campus-navy sm:text-3xl">Event Terbaru</h2>
+          </div>
+          <p id="result-count" class="text-sm font-semibold text-slate-500" aria-live="polite"></p>
+        </div>
+
+        <div id="event-grid" class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"></div>
+
+        <div id="empty-state" class="mt-6 hidden rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" hidden>
+          <div class="mx-auto grid size-12 place-items-center rounded-full bg-campus-sky text-xl text-campus-blue" aria-hidden="true">⌕</div>
+          <h3 class="mt-4 text-lg font-bold text-campus-navy">Event tidak ditemukan</h3>
+          <p class="mt-2 text-sm text-slate-500">Coba kata kunci atau kategori lain.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-slate-200 bg-white">
+      <div class="shell flex flex-col gap-2 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+        <p>© 2026 CampusEvent</p>
+        <p>Waktu tampilan menggunakan WITA (UTC+8).</p>
+      </div>
+    </footer>
+
+    <script src="./assets/js/app.js"></script>
+  </body>
+</html>

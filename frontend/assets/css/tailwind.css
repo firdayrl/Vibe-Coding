@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --color-campus-navy: #17224d;
+  --color-campus-blue: #3157d5;
+  --color-campus-sky: #eaf0ff;
+  --color-campus-mint: #dff7ee;
+  --color-campus-gold: #f6c453;
+  --shadow-card: 0 12px 32px rgba(23, 34, 77, 0.10);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply min-h-screen bg-slate-50 text-slate-900 antialiased;
+  }
+
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .event-card {
+    @apply flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-card transition duration-300;
+  }
+
+  .event-card:hover {
+    @apply -translate-y-1 border-blue-200;
+  }
+
+  .status-badge {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-bold;
+  }
+
+  .filter-button {
+    @apply inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition;
+  }
+
+  .filter-button:hover {
+    @apply border-blue-200 bg-blue-50 text-campus-blue;
+  }
+
+  .filter-button[aria-pressed="true"] {
+    @apply border-campus-blue bg-campus-blue text-white;
+  }
+
+  .search-input {
+    @apply h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400;
+  }
+
+  .search-input:focus {
+    @apply border-campus-blue ring-4 ring-blue-100;
+  }
+}
