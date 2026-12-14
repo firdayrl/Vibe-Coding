@@ -1,0 +1,75 @@
+name: CampusEvent CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  laravel-tests:
+    name: Laravel, PHP, and JavaScript
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, openssl, pdo_mysql, pdo_sqlite, sqlite3, ctype, filter, hash, tokenizer
+          coverage: none
+
+      - name: Validate Composer files
+        working-directory: backend
+        run: composer validate --strict --no-check-publish
+
+      - name: Install Composer dependencies
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare test environment
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+          php artisan config:clear
+
+      - name: Check PHP syntax
+        shell: bash
+        run: find backend -path backend/vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run Laravel tests
+        working-directory: backend
+        run: php artisan test
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend npm dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Check application JavaScript syntax
+        shell: bash
+        run: find backend frontend -path '*/node_modules' -prune -o -path '*/vendor' -prune -o -path '*/public/build' -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Build backend frontend
+        working-directory: backend
+        run: npm run build
+
+      - name: Install root frontend dependencies
+        run: npm ci
+
+      - name: Build root frontend
+        run: npm run build

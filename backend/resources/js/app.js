@@ -843,8 +843,7 @@ async function initAdminDashboard() {
             container.innerHTML = events.length
                 ? events.map((event) => {
                     const hasParticipants = Number(event.registrations_count) > 0;
-                    const canManage = event.status === 'aktif'
-                        && new Date(event.ends_at).getTime() > Date.now();
+                    const alreadyCancelled = event.status === 'dibatalkan';
 
                     return `
                         <article class="rounded-xl border border-[#e9e1f8] bg-gradient-to-r from-white to-[#F1ECFF]/60 p-4 shadow-sm">
@@ -854,14 +853,14 @@ async function initAdminDashboard() {
                                     <p class="mt-1 text-sm text-slate-500">${escapeHtml(formatDate(event.starts_at))} - ${escapeHtml(event.location)}</p>
                                     <p class="mt-2 text-xs font-bold text-campus-500">Kuota ${event.remaining_quota}/${event.quota} · ${Number(event.registrations_count) || 0} peserta · ${escapeHtml(event.status)}</p>
                                 </div>
-                                ${canManage ? `
-                                    <div class="flex shrink-0 flex-wrap gap-2">
-                                        <button class="btn-secondary admin-event-edit" type="button" data-id="${event.id}">Edit Event</button>
-                                        <button class="${hasParticipants ? 'btn-secondary' : 'btn-coral'} admin-event-remove" type="button" data-id="${event.id}">
+                                <div class="flex shrink-0 flex-wrap gap-2">
+                                    <button class="btn-secondary admin-event-edit" type="button" data-id="${event.id}">Edit Event</button>
+                                    ${hasParticipants && alreadyCancelled
+                                        ? '<button class="btn-secondary" type="button" disabled>Sudah Dibatalkan</button>'
+                                        : `<button class="${hasParticipants ? 'btn-secondary' : 'btn-coral'} admin-event-remove" type="button" data-id="${event.id}">
                                             ${hasParticipants ? 'Batalkan Event' : 'Hapus Event'}
-                                        </button>
-                                    </div>
-                                ` : ''}
+                                        </button>`}
+                                </div>
                             </div>
                         </article>
                     `;

@@ -7,13 +7,29 @@
 | Nama Proyek | CampusEvent |
 | Jenis Dokumen | Software Architecture Document |
 | Acuan Utama | `REQUIREMENTS.md` versi 1.1 |
-| Stack | HTML5, Tailwind CSS v4 (CLI), Vanilla JavaScript, Laravel 13 REST API (PHP 8.5.5), MariaDB 10.4.32 (XAMPP) |
+| Stack | Laravel 13 (Blade + REST API), PHP 8.5.5, Tailwind CSS v4 (Vite + root CLI), Vanilla JavaScript, MariaDB 10.4.32 |
 | Arsitektur | Three-Tier Architecture |
-| Versi Dokumen | 1.2 |
-| Status | Hasil sinkronisasi final; keputusan Q-01 s.d. Q-22 diterapkan |
-| Tanggal | 11 Desember 2026 |
+| Versi Dokumen | 1.3 |
+| Status | Keputusan arsitektur disinkronkan dengan implementasi; verifikasi lingkungan tetap dicatat terpisah |
+| Tanggal | 14 Desember 2026 |
 
 ---
+
+## Status Sinkronisasi Implementasi
+
+Dokumen ini disinkronkan dengan repository pada 14 Desember 2026. Project yang aktif berada di `backend/`: Laravel menyajikan halaman Blade, Vite memproses CSS/JavaScript aplikasi, dan JavaScript memanggil REST API Laravel untuk data serta operasi. Direktori `frontend/` pada root merupakan target build Tailwind terpisah, bukan halaman Blade yang menjadi runtime utama.
+
+Implementasi yang diverifikasi:
+
+- Laravel 13, Sanctum, Tailwind CSS v4, Vite, JavaScript Vanilla, dan MariaDB.
+- Waktu aplikasi menggunakan `Asia/Makassar`; input `datetime-local` diperlakukan sebagai WITA dan respons jadwal API ber-offset `+08:00`.
+- Admin mengelola event; panitia dibatasi pada event yang ditugaskan melalui `event_committees`.
+- Pendaftaran memakai transaksi, `lockForUpdate()`, decrement kuota terproteksi, dan unique index.
+- Tiket menyimpan token QR 64 karakter; endpoint validasi hanya membaca token sebelum endpoint konfirmasi check-in menyimpan waktu, status, dan petugas.
+- Event tanpa pendaftaran dapat di-soft-delete; event berpendaftar ditolak untuk dihapus dan perlu dibatalkan.
+- Kategori, poster, dan harga tiket belum menjadi kolom tabel events dan bukan bagian dari form/API saat ini.
+
+Pengujian Laravel menggunakan SQLite in-memory. Hal ini membuktikan kontrak aplikasi dan pengujian fitur, tetapi bukan pengganti smoke test Apache/PHP dan concurrency InnoDB pada mesin XAMPP.
 
 ## 1. Pendahuluan
 
@@ -23,7 +39,7 @@ Dokumen ini menerjemahkan kebutuhan pada `REQUIREMENTS.md` menjadi keputusan ars
 
 Dokumen ini **tidak** memuat kode sumber, tidak mengubah requirement, dan tidak menambahkan fitur di luar MVP.
 
-Pada versi 1.2, dokumen disinkronkan penuh dengan `REQUIREMENTS.md` versi 1.1 dan seluruh keputusan Q-01 s.d. Q-22. Tidak ada lagi konflik matriks hak akses: admin dan panitia yang ditugaskan sama-sama berhak melakukan check-in, dengan cakupan panitia dibatasi melalui tabel `event_committees`.
+Pada versi 1.3, keputusan Q-01 s.d. Q-22 dipertahankan dan deskripsi implementasi diperbarui agar sesuai struktur Blade/Vite/API, model/service aktual, serta batasan data dan peran. Admin dan panitia yang ditugaskan dapat melakukan check-in, dengan cakupan panitia dibatasi melalui tabel `event_committees`.
 
 ### 1.2 Prinsip Perancangan
 
@@ -54,8 +70,8 @@ Pada versi 1.2, dokumen disinkronkan penuh dengan `REQUIREMENTS.md` versi 1.1 da
 ```text
 ┌──────────────────────────────────────────────────────────────┐
 │                    PRESENTATION LAYER                        │
-│  HTML5 · Tailwind CSS v4 (hasil build CLI) · Vanilla JavaScript │
-│  Halaman statis + modul JS pemanggil API                     │
+│  Laravel Blade · Tailwind CSS v4 · Vanilla JavaScript         │
+│  HTML server-rendered + modul JS pemanggil API                │
 │  Token autentikasi disimpan di sessionStorage                 │
 │  Berjalan di peramban pengguna                               │
 └───────────────────────────┬──────────────────────────────────┘
@@ -68,8 +84,8 @@ Pada versi 1.2, dokumen disinkronkan penuh dengan `REQUIREMENTS.md` versi 1.1 da
 │  Routing → Middleware (auth, role, throttle)                 │
 │         → Controller → Form Request (validasi)               │
 │         → Service (logika bisnis & transaksi)                │
-│         → Policy (otorisasi objek & penugasan panitia)       │
-│         → Model / Query Builder → PDO                        │
+│         → role checks / penugasan event → Model / Query      │
+│         → PDO                                                 │
 └───────────────────────────┬──────────────────────────────────┘
                             │ SQL (transaksi InnoDB)
                             ▼
@@ -84,27 +100,27 @@ Pada versi 1.2, dokumen disinkronkan penuh dengan `REQUIREMENTS.md` versi 1.1 da
 
 | Lapisan | Tanggung Jawab | Batasan |
 | --- | --- | --- |
-| Presentation | Menampilkan data, menangani interaksi pengguna, memanggil API, menyimpan token di `sessionStorage`, merender QR Code dari token. | Tidak menyimpan aturan bisnis, tidak mengakses basis data, tidak menyimpan kredensial. |
+| Presentation | Laravel Blade menyajikan shell halaman; JavaScript menangani interaksi, memanggil API, menyimpan access token di `sessionStorage`, dan merender QR dari token tiket. | Tidak menyimpan aturan bisnis atau mengakses basis data secara langsung. |
 | Application | Autentikasi, otorisasi, validasi, logika pendaftaran, transaksi, penerbitan tiket, penugasan panitia, check-in. | Satu-satunya pihak yang boleh menulis ke basis data. |
 | Data | Menyimpan data, menegakkan integritas melalui PK, FK, UNIQUE, CHECK, dan transaksi. | Tidak menyimpan logika bisnis. |
 
 ### 2.3 Alur Komunikasi
 
-1. Peramban memuat halaman HTML dan aset CSS/JS dari web server.
-2. JavaScript memanggil endpoint REST menggunakan `fetch` dengan header `Content-Type: application/json` dan, bila diperlukan, `Authorization: Bearer <token>`.
-3. Laravel memvalidasi request, memeriksa peran, menjalankan logika bisnis, dan mengakses MariaDB melalui transaksi.
-4. Laravel mengembalikan respons JSON dengan status HTTP yang sesuai.
-5. JavaScript memperbarui DOM; tidak ada render sisi server.
+1. Apache meneruskan route web ke Laravel; Blade menyajikan shell halaman serta aset Vite.
+2. JavaScript memanggil endpoint REST memakai `fetch`, JSON, dan `Authorization: Bearer <token>` untuk endpoint terlindungi.
+3. Middleware, Form Request, controller, service, dan query/model Laravel menjalankan validasi, otorisasi, serta aturan bisnis.
+4. Laravel mengakses MariaDB melalui transaksi dan mengembalikan JSON untuk operasi data.
+5. JavaScript memperbarui DOM dengan data API; konten aplikasi dinamis bukan halaman HTML statis terpisah.
 
 ### 2.4 Ketentuan Lintas Lapisan
 
 | ID | Ketentuan |
 | --- | --- |
-| AR-01 | Seluruh akses data dari frontend hanya melalui REST API JSON. |
+| AR-01 | Pembacaan dan perubahan data aplikasi dari JavaScript dilakukan melalui REST API JSON; Blade menyajikan shell halaman, bukan akses langsung frontend ke database. |
 | AR-02 | Format respons sukses dan gagal konsisten (lihat Bagian 5.2). |
 | AR-03 | Kesalahan tidak pernah mengembalikan stack trace atau detail SQL kepada klien. |
 | AR-04 | Operasi tulis yang melibatkan lebih dari satu tabel wajib berada dalam satu transaksi basis data. |
-| AR-05 | Frontend dan backend dapat berjalan pada origin berbeda; konfigurasi CORS dibatasi pada origin frontend yang diizinkan. |
+| AR-05 | Halaman Blade dan API saat ini disajikan oleh aplikasi Laravel; CORS dibatasi melalui konfigurasi jika klien lintas-origin digunakan. |
 
 ---
 
@@ -113,9 +129,11 @@ Pada versi 1.2, dokumen disinkronkan penuh dengan `REQUIREMENTS.md` versi 1.1 da
 | Teknologi | Lapisan | Fungsi | Alasan Pemilihan |
 | --- | --- | --- | --- |
 | HTML5 | Presentation | Struktur halaman dan formulir. | Standar web, tanpa dependensi, mudah dipahami untuk tugas akhir. |
-| Tailwind CSS v4 (CLI) | Presentation | Styling antarmuka; CSS dihasilkan melalui Tailwind v4 CLI lokal. | Utility-first, konsisten, dan hasil build disajikan sebagai berkas statis tanpa CDN. |
-| Vanilla JavaScript | Presentation | Pemanggilan API, manipulasi DOM, validasi sisi klien sebagai pelengkap, rendering QR. | Sesuai batasan stack; menghindari framework dan proses build JavaScript yang berlapis. |
-| Laravel 13 (PHP 8.5.5) | Application | Routing, validasi, otorisasi, transaksi, ORM, pengujian. | Ekosistem lengkap (Form Request, Policy, DB transaction, PHPUnit), mendukung PDO MariaDB, dan kompatibel dengan PHP 8.5. |
+| Laravel Blade | Presentation | Shell halaman landing, autentikasi, katalog, dashboard, tiket, dan check-in. | Terintegrasi dengan routing web Laravel; data bisnis dinamis tetap diambil lewat API. |
+| Tailwind CSS v4 + Vite | Presentation | CSS halaman Laravel dibangun bersama Vite dari `backend/resources/css/app.css`. | Pipeline aset aplikasi memakai plugin Vite Laravel dan integrasi Tailwind v4. |
+| Tailwind CSS v4 CLI | Frontend root | Build terpisah dari `frontend/assets/css/tailwind.css` ke `frontend/assets/css/app.css`. | Target stylesheet root yang tetap dipertahankan; bukan pipeline Blade aktif. |
+| Vanilla JavaScript | Presentation | Pemanggilan API, manipulasi DOM, validasi sisi klien sebagai pelengkap, rendering QR. | Tidak memakai framework JavaScript. |
+| Laravel 13 (PHP 8.5.5) | Application | Routing, validasi, middleware peran, transaksi, ORM, pengujian. | Ekosistem lengkap (Form Request, DB transaction, Eloquent, PHPUnit), mendukung PDO MariaDB, dan kompatibel dengan PHP 8.5. |
 | MariaDB 10.4.32 | Data | Penyimpanan relasional. | Tersedia melalui XAMPP, mendukung InnoDB, foreign key, `SELECT ... FOR UPDATE`, `LOCK IN SHARE MODE`, dan CHECK constraint yang ditegakkan. |
 | XAMPP | Lingkungan | Menjalankan Apache, PHP 8.5.5, dan MariaDB secara lokal. | Lingkungan yang telah ditetapkan pada requirement dan mudah direproduksi. |
 | REST + JSON | Komunikasi | Kontrak pertukaran data. | Sederhana, dapat diuji dengan alat HTTP apa pun, memisahkan frontend dan backend. |
@@ -126,7 +144,7 @@ Pada versi 1.2, dokumen disinkronkan penuh dengan `REQUIREMENTS.md` versi 1.1 da
 2. Tidak menambahkan ORM atau layer akses data selain yang disediakan Laravel.
 3. Tailwind CSS digunakan sebagai stylesheet; tidak ada framework komponen.
 4. Seluruh keputusan teknologi mengikuti Bagian 2.2 dan Bagian 9 `REQUIREMENTS.md`.
-5. Tailwind CSS v4 dibangun melalui **Tailwind v4 CLI** (`@tailwindcss/cli`) menjadi `frontend/assets/css/app.css`; CDN tidak digunakan agar hasil ukur performa konsisten dan tidak bergantung pada jaringan. Konfigurasi tema dilakukan langsung di berkas CSS sumber (`@import "tailwindcss";` dan direktif `@theme`), bukan melalui `tailwind.config.js`.
+5. Pipeline root Tailwind CSS v4 dibangun melalui **Tailwind v4 CLI** (`@tailwindcss/cli`) menjadi `frontend/assets/css/app.css`; halaman Laravel aktif menggunakan Vite dan `@tailwindcss/vite` pada `backend/`. CDN tidak digunakan. Tema CSS ditulis pada berkas sumber melalui `@import "tailwindcss";` dan direktif `@theme`, bukan `tailwind.config.js`.
 6. Backend menggunakan Laravel 13 dengan PHP 8.5.5; versi ini tidak boleh diturunkan tanpa persetujuan karena memengaruhi kompatibilitas dan hasil pengujian.
 
 ### 3.2 Komponen Pendukung Laravel
@@ -136,8 +154,8 @@ Pada versi 1.2, dokumen disinkronkan penuh dengan `REQUIREMENTS.md` versi 1.1 da
 | Laravel Sanctum | Menerbitkan dan memvalidasi personal access token untuk FR-06 dan FR-07, dengan masa berlaku 8 jam (Q-21). | Diterapkan (Q-07, Q-12, Q-21). |
 | PHPUnit | Pengujian unit, feature, dan integrasi. | Bawaan Laravel 13. |
 | Guzzle HTTP Client | Klien uji konkurensi dengan request paralel. | Bawaan Laravel; tidak memerlukan instalasi tambahan. |
-| Pustaka QR ringan (vendored) | Merender QR Code di frontend dari token yang diterima. | Diterapkan (Q-06); disimpan lokal, bukan CDN. |
-| Tailwind v4 CLI | Menghasilkan `app.css` dari kelas yang dipakai halaman menggunakan `@tailwindcss/cli`. | Diterapkan (Q-09, Q-19). |
+| Paket `qrcode` | Merender QR Code pada halaman tiket dari token tiket yang diterima API. | Dependency npm pada `backend/package.json`; hasil QR tidak mengganti atau membuat token baru. |
+| Tailwind v4 CLI dan Vite | Menghasilkan CSS root dan aset halaman Laravel melalui dua target build. | Root memakai `@tailwindcss/cli`; backend memakai Vite Laravel. |
 | Laravel Scheduler/Queue | **Tidak digunakan** pada MVP. | Di luar ruang lingkup. |
 
 ### 3.3 Kompatibilitas Laravel 13, PHP 8.5.5, dan MariaDB 10.4.32
@@ -890,10 +908,10 @@ SELECT COUNT(*) FROM tickets;
 | Sumber acak | `random_bytes(32)` dari CSPRNG PHP. |
 | Representasi | Hex 64 karakter (`bin2hex`), disimpan pada `tickets.qr_token CHAR(64)`. |
 | Entropi | 256 bit; token tidak dapat ditebak dan tidak memuat NIM, user id, atau event id. |
-| Keunikan | Dijamin `uq_tickets_qr_token`; bentrok (probabilitas sangat kecil) ditangani dengan regenerasi maksimal 3 kali di dalam transaksi. |
+| Keunikan | Dijamin `uq_tickets_qr_token`; generator mencoba token unik maksimal 10 kali di dalam transaksi. |
 | Waktu pembuatan | Di dalam transaksi pendaftaran, sebelum insert tiket. |
 | Format QR | QR Code berisi token mentah; tidak berupa URL yang dapat dipindai pihak ketiga. |
-| Rendering | Dirender di **frontend** dari token menggunakan pustaka QR lokal yang disimpan di `assets/vendor/` (Q-06); tidak memakai CDN dan tidak ada endpoint gambar di backend. |
+| Rendering | Paket `qrcode` pada `backend/resources/js/app.js` merender QR lokal dari token yang diterima; tidak memakai CDN atau endpoint gambar backend. |
 
 ### 7.2 Penyimpanan dan Penampilan
 
@@ -904,42 +922,33 @@ SELECT COUNT(*) FROM tickets;
 
 ### 7.3 Validasi oleh Admin atau Panitia yang Ditugaskan
 
+Pemeriksaan pada dashboard memiliki dua request:
+
+1. `POST /events/{id}/check-ins/validate` memvalidasi role/assignment panitia, status event, token, relasi registration dan mahasiswa, kecocokan event, status tiket, serta jendela waktu. Endpoint ini hanya-baca dan menampilkan identitas peserta; ia tidak menjamin tiket tetap aktif sampai konfirmasi.
+2. `POST /events/{id}/check-ins` mengulangi validasi penting di backend. Controller memastikan token terhubung ke event yang dipilih. `TicketService` menjalankan transaksi, membaca tiket dan registration, mengambil shared lock pada event, mengunci tiket dengan `FOR UPDATE`, memeriksa status tiket, assignment panitia dan jendela waktu, lalu melakukan guarded update.
+
+Urutan inti service:
+
 ```text
-1. MULAI TRANSAKSI
-2. Otorisasi aktor:
-   - admin: berlaku untuk semua event
-   - panitia: wajib memiliki baris pada event_committees (event_id, user_id)
-     -> jika tidak: rollback, 403 NOT_ASSIGNED
-3. Kunci event dengan shared lock untuk mencegah pembatalan/penghapusan
-   berjalan bersamaan:
-   SELECT status, deleted_at, starts_at, ends_at FROM events
-   WHERE id = :event_id
-   LOCK IN SHARE MODE;
-   -> tidak ditemukan: rollback, 404 NOT_FOUND
-   -> status = 'dibatalkan' atau deleted_at terisi:
-      rollback, 409 TICKET_INVALIDATED
-   -> NOW() < starts_at - INTERVAL 1 HOUR:
-      rollback, 409 CHECK_IN_NOT_OPEN
-   -> NOW() > ends_at:
-      rollback, 409 CHECK_IN_CLOSED
-4. SELECT t.id, t.status, t.checked_in_at, r.event_id, u.nim, u.name
-   FROM tickets t
-   JOIN registrations r ON r.id = t.registration_id
-   JOIN users u ON u.id = r.user_id
-   WHERE t.qr_token = :token
-   FOR UPDATE;
-   -> Tidak ditemukan: rollback, 404 NOT_FOUND
-5. Validasi r.event_id = :event_id
-   -> Tidak cocok: rollback, 422 TICKET_EVENT_MISMATCH
-6. Validasi t.status = 'aktif'
-   -> Sudah check-in: rollback, 409 TICKET_ALREADY_USED
-7. UPDATE tickets
-   SET status = 'sudah_check_in', checked_in_at = NOW(), checked_in_by = :actor_id
-   WHERE id = :ticket_id AND status = 'aktif';
-   -> affected rows <> 1: rollback, 409 TICKET_ALREADY_USED
-8. COMMIT
-9. Kembalikan 200 beserta data peserta dan waktu check-in.
+BEGIN
+  SELECT ticket by qr_token
+  SELECT registration by ticket.registration_id
+  SELECT event WITH trashed + shared lock
+  reject deleted/cancelled event
+  SELECT ticket FOR UPDATE
+  reject used ticket
+  verify event_committees for panitia
+  verify check-in window
+  UPDATE tickets
+    SET status = 'sudah_check_in',
+        checked_in_at = :now,
+        checked_in_by = :actor_id
+    WHERE id = :ticket_id AND status = 'aktif'
+  require exactly one affected row
+COMMIT
 ```
+
+Token tidak ditemukan menghasilkan 404; token event lain menghasilkan 422; token terpakai menghasilkan 409. Penolakan assignment menghasilkan 403. Respons preview tidak mengubah data dan konfirmasi selalu mengulangi pemeriksaan dalam transaksi.
 
 Jendela check-in ditetapkan **mulai 1 jam sebelum `starts_at` sampai dengan `ends_at`** (Q-15, BR-16). Di luar jendela tersebut, check-in ditolak dengan `409 CHECK_IN_NOT_OPEN` atau `409 CHECK_IN_CLOSED` sebelum baris tiket disentuh.
 
@@ -984,7 +993,7 @@ Karena check-in mengambil shared lock pada baris event lalu lock pada baris tike
 | Logout | Mencabut token yang sedang digunakan; token lain milik pengguna tidak terpengaruh. | FR-07 |
 | Middleware peran | Endpoint admin/panitia dilindungi pemeriksaan peran sebelum controller dijalankan. | NFR-03, NFR-04 |
 | Cakupan panitia | Panitia hanya dapat mengakses peserta dan check-in untuk event yang tercatat pada `event_committees`; admin memiliki akses global. | FR-37, BR-18, Q-03, Q-05, Q-13 |
-| Otorisasi objek | Policy memastikan mahasiswa hanya mengakses pendaftaran dan tiket miliknya. | FR-22, NFR-03 |
+| Otorisasi objek | Controller membatasi tiket ke pemilik registration; role middleware dan pemeriksaan `event_committees` membatasi akses admin/panitia. | FR-22, NFR-03 |
 | Penolakan | 401 untuk tidak terautentikasi, 403 untuk peran/cakupan tidak berhak, tanpa membocorkan keberadaan data. | NFR-04, NFR-10 |
 
 ### 8.2 Password
@@ -1014,7 +1023,7 @@ Validasi frontend bersifat pelengkap; keputusan akhir selalu di backend (NFR-05)
 
 1. Seluruh endpoint tulis dan data pribadi memerlukan Bearer token.
 2. Rate limiting diterapkan pada login, registrasi, pendaftaran, dan check-in sesuai Q-08 dan NFR-16.
-3. CORS hanya mengizinkan origin frontend yang dikonfigurasi.
+3. CORS dibatasi melalui konfigurasi Laravel; halaman Blade memakai origin yang sama, dan klien lintas-origin hanya diizinkan bila origin-nya dikonfigurasi.
 4. Metode HTTP dibatasi sesuai kontrak; metode lain menghasilkan 405.
 5. Query menggunakan binding parameter (Eloquent/Query Builder), tidak ada konkatenasi SQL.
 6. `APP_DEBUG=false` pada lingkungan demonstrasi agar stack trace tidak terekspos.
@@ -1057,7 +1066,7 @@ Nilai ini disetujui pada Q-16; setiap nilai dapat disesuaikan melalui konfiguras
 ### 8.7 Penyimpanan Token di Frontend
 
 1. Token autentikasi disimpan di **`sessionStorage`**, bukan `localStorage` (Q-10), sehingga token hilang saat tab ditutup dan tidak bertahan lintas sesi peramban.
-2. Setiap modul JavaScript membaca token melalui satu wrapper `api.js`; tidak ada token yang ditulis ke DOM, URL, atau `console.log`.
+2. JavaScript menggunakan fungsi `api()` pada `resources/js/app.js` untuk header autentikasi dan penanganan 401; token autentikasi tidak ditulis ke DOM, URL, atau `console.log`.
 3. Halaman menampilkan data pengguna menggunakan `textContent`/atribut yang aman, bukan `innerHTML` dari data server, untuk mengurangi risiko XSS.
 4. Respons 401 dari API menghapus token dan mengarahkan pengguna ke halaman login.
 5. `sessionStorage` tetap dapat dibaca oleh skrip yang berhasil menjalankan XSS; karena itu validasi dan escaping di frontend wajib disertai kebijakan backend yang ketat.
@@ -1072,20 +1081,39 @@ Struktur berikut adalah rancangan; belum ada kode yang dibuat.
 
 ```text
 CampusEventt/
+├── .github/
+│   └── workflows/
+│       └── campusevent-ci.yml
+├── README.md
 ├── REQUIREMENTS.md
 ├── ARCHITECTURE.md
-├── backend/                        # Laravel REST API
+├── RULES.md
+├── TASKS.md
+├── docs/
+│   ├── environment.md
+│   ├── installation.md
+│   └── concurrency-demo.md
+├── frontend/                       # target build Tailwind root terpisah
+│   └── assets/css/
+│       ├── tailwind.css
+│       └── app.css                 # hasil build root
+├── package.json                    # target CLI Tailwind root
+├── package-lock.json
+└── backend/                        # aplikasi web Blade + REST API Laravel
 │   ├── app/
 │   │   ├── Exceptions/
-│   │   │   └── ApiExceptionRenderer.php
+│   │   │   ├── ApiExceptionRenderer.php
+│   │   │   ├── ConcurrencyDemoAlreadyRunningException.php
+│   │   │   ├── ConcurrencyDemoClientUnavailableException.php
+│   │   │   └── ConcurrencyWorkersUnavailableException.php
 │   │   ├── Http/
 │   │   │   ├── Controllers/Api/
 │   │   │   │   ├── AuthController.php
 │   │   │   │   ├── EventController.php
+│   │   │   │   ├── EventCommitteeController.php
 │   │   │   │   ├── RegistrationController.php
 │   │   │   │   ├── TicketController.php
-│   │   │   │   ├── CheckInController.php
-│   │   │   │   └── CommitteeController.php
+│   │   │   │   └── ConcurrencyDemoController.php
 │   │   │   ├── Middleware/
 │   │   │   │   └── EnsureRole.php
 │   │   │   ├── Requests/
@@ -1095,86 +1123,46 @@ CampusEventt/
 │   │   │   │   ├── UpdateEventRequest.php
 │   │   │   │   ├── CheckInRequest.php
 │   │   │   │   └── AssignCommitteeRequest.php
-│   │   │   └── Resources/
-│   │   │       ├── EventResource.php
-│   │   │       ├── RegistrationResource.php
-│   │   │       └── TicketResource.php
 │   │   ├── Models/
 │   │   │   ├── User.php
 │   │   │   ├── Event.php
 │   │   │   ├── Registration.php
 │   │   │   ├── Ticket.php
 │   │   │   └── EventCommittee.php
-│   │   ├── Policies/
-│   │   │   ├── EventPolicy.php
-│   │   │   ├── RegistrationPolicy.php
-│   │   │   ├── TicketPolicy.php
-│   │   │   └── CommitteePolicy.php
 │   │   └── Services/
 │   │       ├── RegistrationService.php
-│   │       ├── CheckInService.php
+│   │       ├── TicketService.php
 │   │       ├── EventService.php
-│   │       ├── CommitteeService.php
-│   │       └── TicketTokenGenerator.php
+│   │       └── ConcurrencyDemoService.php
 │   ├── config/
 │   │   ├── auth.php
 │   │   ├── cors.php
 │   │   └── database.php
 │   ├── database/
 │   │   ├── migrations/
-│   │   │   ├── ..._create_users_table.php
-│   │   │   ├── ..._create_events_table.php
-│   │   │   ├── ..._create_registrations_table.php
-│   │   │   ├── ..._create_tickets_table.php
-│   │   │   ├── ..._create_event_committees_table.php
-│   │   │   └── ..._create_personal_access_tokens_table.php
+│   │   │   └── users, events, registrations, tickets, committees, Sanctum
 │   │   └── seeders/
-│   │       ├── AdminSeeder.php
-│   │       └── PanitiaSeeder.php
+│   │       ├── DatabaseSeeder.php
+│   │       ├── WorkshopRegistrationTestEventSeeder.php
+│   │       └── TodayStudentCheckInEventSeeder.php
+│   ├── resources/
+│   │   ├── css/app.css
+│   │   ├── js/app.js
+│   │   └── views/                  # Blade: auth, events, dashboards, tickets
 │   ├── routes/
-│   │   └── api.php
+│   │   ├── api.php
+│   │   └── web.php
 │   ├── tests/
-│   │   ├── Unit/
 │   │   ├── Feature/
-│   │   ├── Integration/
-│   │   └── Concurrency/
+│   │   └── Unit/
 │   ├── .env.example
-│   └── composer.json
-└── frontend/                       # HTML, Tailwind, Vanilla JS
-    ├── index.html                  # daftar event
-    ├── event.html                  # detail event
-    ├── login.html
-    ├── register.html
-    ├── dashboard.html              # riwayat pendaftaran
-    ├── ticket.html                 # e-ticket + QR
-    ├── admin/
-    │   ├── events.html
-    │   ├── event-form.html
-    │   └── committees.html         # penugasan panitia per event
-    ├── panitia/
-    │   ├── events.html             # event yang ditugaskan
-    │   ├── check-in.html
-    │   └── participants.html
-    └── assets/
-        ├── css/
-        │   ├── tailwind.css        # sumber: @import "tailwindcss"; dan @theme (v4)
-        │   └── app.css             # hasil build Tailwind v4 CLI
-        ├── js/
-        │   ├── api.js              # wrapper fetch + sessionStorage
-        │   ├── auth.js
-        │   ├── events.js
-        │   ├── registration.js
-        │   ├── ticket.js
-        │   ├── qr.js               # rendering QR
-        │   ├── admin-events.js
-        │   ├── admin-committees.js
-        │   ├── committees.js       # daftar penugasan panitia
-        │   └── check-in.js
-        └── vendor/
-            └── qrcode.min.js       # pustaka QR lokal, bukan CDN
+    ├── composer.json
+    ├── composer.lock
+    ├── package-lock.json
+    └── package.json                # Vite, Tailwind Vite plugin, qrcode
 ```
 
-Tailwind CSS **v4** tidak memerlukan `tailwind.config.js`; konfigurasi tema ditulis di `frontend/assets/css/tailwind.css` melalui `@import "tailwindcss";` dan direktif `@theme`. Proses build (`npx @tailwindcss/cli -i assets/css/tailwind.css -o assets/css/app.css --minify`) dijalankan sebelum demonstrasi dan hasilnya disajikan sebagai berkas statis oleh Apache.
+Halaman runtime menggunakan Blade di `backend/resources/views/`; JavaScript aplikasi terpusat di `backend/resources/js/app.js`, sementara Vite membaca `backend/vite.config.js` untuk menghasilkan aset `backend/public/build`. Root memiliki pipeline build Tailwind CSS CLI terpisah yang membaca `frontend/assets/css/tailwind.css`. Kedua target build tidak berarti terdapat dua aplikasi frontend runtime.
 
 ### 9.1 Pemisahan Tanggung Jawab
 
@@ -1183,11 +1171,10 @@ Tailwind CSS **v4** tidak memerlukan `tailwind.config.js`; konfigurasi tema ditu
 | Controller | Menerima request, memanggil service, mengembalikan resource. | Memuat logika transaksi yang panjang. |
 | Form Request | Validasi dan normalisasi input. | Mengakses database untuk aturan bisnis kompleks. |
 | Service | Logika bisnis, transaksi, locking, orkestrasi. | Menangani detail HTTP. |
-| `CommitteeService` | Validasi peran target, penugasan/pencabutan, pemeriksaan cakupan panitia. | Menentukan format respons HTTP. |
-| Policy | Otorisasi tingkat objek. | Mengubah data. |
+| `EventCommitteeController` | Mengelola assignment panitia dan mencatat waktu penugasan. | Memberi panitia akses ke event yang tidak ditugaskan. |
+| Middleware dan service | Otorisasi berbasis role; pemeriksaan assignment dilakukan pada endpoint/service terkait. | Mempercayai role atau event ID yang hanya dikirim oleh klien. |
 | Model | Relasi, scope, cast. | Menjalankan transaksi lintas entitas. |
-| `api.js` | Konfigurasi base URL, header, penanganan 401. | Menyimpan aturan bisnis. |
-| Halaman JS | Mengambil data, merender DOM, menangani interaksi. | Menyimpan keputusan otorisasi. |
+| `resources/js/app.js` | Wrapper `api()`, penanganan token/401, rendering dan interaksi halaman. | Menjadi otoritas validasi, kuota, autentikasi, atau otorisasi. |
 
 ---
 
@@ -1290,11 +1277,11 @@ Tailwind CSS **v4** tidak memerlukan `tailwind.config.js`; konfigurasi tema ditu
 | PHP | PHP 8.5.5 dengan ekstensi `ctype`, `filter`, `hash`, `mbstring`, `openssl`, `session`, `tokenizer`, dan `pdo_mysql`. |
 | Database | MariaDB 10.4.32, database `campusevent`, user khusus aplikasi. |
 | Backend | Diarahkan ke folder `backend/public` sebagai document root. |
-| Frontend | Disajikan sebagai situs statis; origin didaftarkan pada konfigurasi CORS. |
-| Tailwind | Build dilakukan dengan Tailwind v4 CLI sebelum demonstrasi; CDN tidak dipakai. |
+| Frontend | Halaman aktif disajikan Blade dan aset Vite dari Laravel; root Tailwind CLI adalah target build terpisah. |
+| Tailwind | Backend memakai plugin Tailwind Vite; root CSS memakai Tailwind v4 CLI. CDN tidak dipakai. |
 | Zona waktu | `APP_TIMEZONE=Asia/Makassar`; koneksi database menggunakan offset yang sama. |
-| Migrasi | Dijalankan melalui `php artisan migrate` lalu seeder akun admin/panitia. |
-| Konfigurasi | `.env` berisi koneksi database, `APP_KEY`, origin frontend, dan zona waktu. |
+| Migrasi | Migration Laravel tersedia; periksa status dan target database sebelum `php artisan migrate`. Hindari reset database berisi data. |
+| Konfigurasi | `.env` berisi koneksi database, `APP_KEY`, dan zona waktu. CORS dibatasi bila klien lintas-origin digunakan. |
 | Pengukuran performa | Menggunakan Apache, bukan `php artisan serve`, dengan `APP_DEBUG=false`. |
 | Pencatatan hasil | Simpan versi PHP, versi Laravel, spesifikasi perangkat, dan konfigurasi cache bersama hasil uji. |
 
@@ -1342,10 +1329,10 @@ Tailwind CSS **v4** tidak memerlukan `tailwind.config.js`; konfigurasi tema ditu
 | Q-03 | Panitia ditugaskan per event. | Tabel `event_committees`, endpoint penugasan, dan pembatasan akses (Bagian 4.7, 5.3.3, 5.3.4; FR-36, FR-37). |
 | Q-04 | Pembatalan event membuat tiket tidak berlaku tanpa menghapus riwayat. | Status efektif tiket diturunkan dari status event; tidak ada pembaruan massal atau penghapusan (Bagian 4.4, 4.6, 7.3). |
 | Q-05 | Admin dan panitia yang ditugaskan memiliki hak check-in. | Otorisasi check-in diperluas pada Bagian 3.4, 5.3.3, dan 8.1; FR-25 s.d. FR-30. |
-| Q-06 | QR Code dirender di frontend. | Pustaka QR lokal di `frontend/assets/vendor/`, tanpa endpoint gambar (Bagian 7.1, 9). |
+| Q-06 | QR Code dirender di frontend. | Dependency npm `qrcode` pada backend merender QR dari token tiket yang diberikan API, tanpa endpoint gambar (Bagian 7.1, 9). |
 | Q-07 | Laravel 13, PHP 8.5.5, MariaDB 10.4.32. | Ditetapkan pada metadata, Bagian 3, dan Bagian 10.3; kompatibilitas diverifikasi pada Bagian 3.3. |
 | Q-08 | Rate limit diterapkan dengan batas yang ditetapkan. | Tabel kebijakan pada Bagian 8.4; nilai disetujui Q-16. |
-| Q-09 | Tailwind dibangun melalui CLI. | Tanpa CDN; `app.css` dihasilkan sebelum demonstrasi (Bagian 3.1, 9, 10.3). |
+| Q-09 | Tailwind dibangun melalui CLI. | Target CSS Tailwind root memakai CLI; UI Blade aktif dibangun dengan Vite. Tidak memakai CDN (Bagian 3.1, 9, 10.3). |
 | Q-10 | Token autentikasi disimpan di `sessionStorage`. | Kebijakan penyimpanan dan penanganan 401 pada Bagian 8.7. |
 | Q-11 | Zona waktu acuan adalah WITA. | `Asia/Makassar` (UTC+8) pada aplikasi, database, dan contoh respons (Bagian 4.1, 5.4, 8.6; NFR-15). |
 | Q-12 | Admin/panitia memakai username; mahasiswa memakai NIM. | Kolom `nim` dan `username` dengan CHECK identitas (Bagian 4.3, 8.3; FR-04). |
@@ -1355,7 +1342,7 @@ Tailwind CSS **v4** tidak memerlukan `tailwind.config.js`; konfigurasi tema ditu
 | Q-16 | Angka rate limit disetujui. | Tabel pada Bagian 8.4; tidak ada angka yang masih menunggu konfirmasi. |
 | Q-17 | Panitia dapat melihat daftar peserta untuk event yang ditugaskan tanpa batas waktu tambahan. | Akses dibatasi hanya oleh penugasan pada Bagian 5.3.3 dan 8.1. |
 | Q-18 | Pembatalan event mencatat `cancelled_at` dan `cancelled_by`. | Kolom dan CHECK pada Bagian 4.4; alur pada Bagian 5.4.5; audit NFR-11. |
-| Q-19 | Tailwind CSS v4 dengan CLI. | Tanpa `tailwind.config.js`; konfigurasi CSS-first pada Bagian 3.1, 9, dan 10.3. |
+| Q-19 | Tailwind CSS v4 dengan CLI. | Konfigurasi CSS-first tanpa `tailwind.config.js`; CLI root dan plugin Vite backend adalah target build yang terpisah (Bagian 3.1, 9, 10.3). |
 | Q-20 | Event yang dibatalkan tetap tampil di katalog publik berlabel "Dibatalkan". | `GET /events` mengembalikan event non-deleted termasuk yang dibatalkan (Bagian 4.4, 5.3.1, 5.4.5). |
 | Q-21 | Token Sanctum berlaku 8 jam. | `expires_at` dan `expiration = 480` menit (Bagian 4.8, 8.1, 8.6; BR-17). |
 | Q-22 | Pendaftaran ditutup tepat pada `starts_at` (konfirmasi Q-02). | Validasi `NOW() < starts_at` pada Bagian 6.2 dan skenario uji Bagian 10.2. |
@@ -1395,8 +1382,8 @@ Seluruh keputusan produk Q-01 s.d. Q-22 telah diterapkan dan tidak ada pertanyaa
 
 ## 12. Penutup
 
-Dokumen ini menetapkan arsitektur yang konsisten dengan `REQUIREMENTS.md` versi 1.1, dengan penekanan pada pencegahan overselling melalui transaksi, row-level locking pada baris event, update kuota yang terproteksi, serta constraint dan unique index sebagai pertahanan terakhir. Versi 1.2 mencakup penugasan panitia per event, pembatalan event yang mencatat `cancelled_at` dan `cancelled_by` tanpa menghapus riwayat, check-in oleh admin dan panitia yang ditugaskan, jendela check-in 1 jam sebelum `starts_at` hingga `ends_at`, autentikasi token 8 jam dengan `sessionStorage`, rate limit, Tailwind CSS v4 CLI, dan zona waktu WITA.
+Dokumen ini menetapkan arsitektur yang konsisten dengan `REQUIREMENTS.md` versi 1.1, dengan penekanan pada pencegahan overselling melalui transaksi, row-level locking pada baris event, update kuota yang terproteksi, serta constraint dan unique index sebagai pertahanan terakhir. Versi 1.3 menyelaraskan deskripsi dengan Blade/Vite yang aktif, pipeline Tailwind root yang terpisah, route validasi token, penghapusan aman event, dan bukti pengujian in-memory.
 
-Seluruh keputusan Q-01 s.d. Q-22 tercatat pada Bagian 11.2, sedangkan keputusan teknis tambahan tercatat pada Bagian 11.3. Tidak ada pertanyaan desain yang tersisa; verifikasi lingkungan yang masih harus dilakukan sebelum implementasi dicatat pada Bagian 11.4.
+Seluruh keputusan Q-01 s.d. Q-22 tercatat pada Bagian 11.2, sedangkan keputusan teknis tambahan tercatat pada Bagian 11.3. Pertanyaan lingkungan yang masih memerlukan verifikasi dicatat pada Bagian 11.4; dokumen arsitektur tidak menganggap pemeriksaan Apache atau MariaDB produksi lulus hanya berdasarkan test SQLite.
 
 Dokumen ini **tidak** menggantikan `REQUIREMENTS.md`; kedua dokumen telah disinkronkan, dan apabila di kemudian hari terjadi pertentangan, `REQUIREMENTS.md` menjadi acuan yang berlaku sampai dilakukan amendemen resmi.

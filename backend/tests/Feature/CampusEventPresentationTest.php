@@ -127,10 +127,11 @@ class CampusEventPresentationTest extends TestCase
         $this->assertSame('2027-01-01 01:00:00', $event->getRawOriginal('ends_at'));
     }
 
-    public function test_admin_can_edit_an_existing_event_but_panitia_cannot_manage_events(): void
+    public function test_only_admin_can_manage_events(): void
     {
         $admin = $this->createUser('admin', 'admin-event-edit-test');
         $panitia = $this->createUser('panitia', 'panitia-event-edit-test');
+        $student = $this->createUser('mahasiswa', 'NIM-EVENT-EDIT-TEST');
         $event = $this->createEvent();
         $startsAt = now('Asia/Makassar')->addDays(3)->startOfMinute();
         $endsAt = $startsAt->copy()->addHours(3);
@@ -154,12 +155,14 @@ class CampusEventPresentationTest extends TestCase
         $this->assertDatabaseCount('events', 1);
         $this->assertSame('Event Diperbarui', $event->fresh()->name);
 
-        $this->actingAs($panitia, 'sanctum')
-            ->patchJson("/api/v1/events/{$event->id}", ['name' => 'Tidak Diizinkan'])
-            ->assertForbidden();
+        foreach ([$panitia, $student] as $unauthorizedUser) {
+            $this->actingAs($unauthorizedUser, 'sanctum')
+                ->patchJson("/api/v1/events/{$event->id}", ['name' => 'Tidak Diizinkan'])
+                ->assertForbidden();
 
-        $this->deleteJson("/api/v1/events/{$event->id}")
-            ->assertForbidden();
+            $this->deleteJson("/api/v1/events/{$event->id}")
+                ->assertForbidden();
+        }
     }
 
     public function test_event_without_registrations_can_be_soft_deleted(): void
@@ -200,6 +203,43 @@ class CampusEventPresentationTest extends TestCase
             ->assertJsonPath('data.status', 'dibatalkan');
 
         $this->assertNotNull($event->fresh()->cancelled_at);
+        $this->assertSame('sudah_check_in', $ticket->fresh()->status);
+        $this->assertSame(
+            $checkedInAt->format('Y-m-d H:i:s'),
+            $ticket->fresh()->checked_in_at->format('Y-m-d H:i:s')
+        );
+        $this->assertDatabaseHas('registrations', ['id' => $ticket->registration_id]);
+    }
+
+    public function test_admin_can_edit_and_cancel_past_events_without_losing_registration_or_ticket_history(): void
+    {
+        $admin = $this->createUser('admin', 'admin-past-event-manage-test');
+        $student = $this->createUser('mahasiswa', 'NIM-PAST-EVENT-MANAGE-TEST');
+        $startsAt = now('Asia/Makassar')->subDays(2);
+        $event = $this->createEvent('Event Lama', $startsAt);
+        $checkedInAt = $startsAt->copy()->addHour();
+        $ticket = $this->createTicket($event, $student, 'sudah_check_in', $checkedInAt);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/api/v1/events/{$event->id}", [
+                'name' => 'Event Lama Diperbarui',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Event Lama Diperbarui');
+
+        $this->patchJson("/api/v1/events/{$event->id}", ['status' => 'dibatalkan'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'dibatalkan');
+
+        $this->patchJson("/api/v1/events/{$event->id}", [
+            'name' => 'Event Lama Dibatalkan',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Event Lama Dibatalkan')
+            ->assertJsonPath('data.status', 'dibatalkan');
+
+        $this->assertNotNull($event->fresh()->cancelled_at);
+        $this->assertSame('admin', $event->fresh()->cancelledBy->role);
         $this->assertSame('sudah_check_in', $ticket->fresh()->status);
         $this->assertSame(
             $checkedInAt->format('Y-m-d H:i:s'),

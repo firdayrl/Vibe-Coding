@@ -8,8 +8,18 @@
 *.key
 *.pem
 *.pfx
+*.p12
+*.keystore
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
 secrets.json
 credentials.json
+.npmrc
+**/.npmrc
+!.npmrc.example
+!**/.npmrc.example
 
 # PHP and JavaScript dependencies
 vendor/
@@ -31,14 +41,38 @@ cache/
 # Logs
 *.log
 *.log.*
+*.log-[0-9]*
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
 
 # Temporary and OS-generated files
 tmp/
 temp/
 *.tmp
 *.temp
+*.pid
+*.pid.json
+worker-*.pid
 *.swp
 *.swo
 .DS_Store
 Thumbs.db
+
+# Laravel generated and local artifacts
+public/build/
+public/hot
+**/public/build/
+**/public/hot
+.phpunit.cache/
+coverage/
+.phpunit.result.cache
+**/database/*.sqlite
+**/database/*.sqlite-*
+
+# IDE and editor files
+.idea/
+.vscode/
+*.code-workspace
 

@@ -54,14 +54,6 @@ class EventService
                 throw new DomainException('Event tidak dapat diperbarui karena sudah dihapus.');
             }
 
-            if ($lockedEvent->status === 'dibatalkan') {
-                throw new DomainException('Event yang dibatalkan tidak dapat diperbarui.');
-            }
-
-            if (now(config('app.timezone'))->greaterThanOrEqualTo($lockedEvent->ends_at)) {
-                throw new DomainException('Event yang sudah berakhir tidak dapat diperbarui.');
-            }
-
             $allowedKeys = [
                 'name',
                 'description',
@@ -130,10 +122,6 @@ class EventService
 
             if ($lockedEvent->status === 'dibatalkan') {
                 throw new DomainException('Event sudah dibatalkan.');
-            }
-
-            if (now(config('app.timezone'))->greaterThanOrEqualTo($lockedEvent->ends_at)) {
-                throw new DomainException('Event yang sudah berakhir tidak dapat dibatalkan.');
             }
 
             $lockedEvent->status = 'dibatalkan';
